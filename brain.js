@@ -1,7 +1,7 @@
 // Luna Lite's brain: a small language model running on the iPad's GPU (WebLLM).
 import { CreateWebWorkerMLCEngine, prebuiltAppConfig } from './webllm.js';
 import { HISTORY_TURNS, MAX_REPLY_TOKENS } from './config.js';
-import { systemPrompt } from './persona.js';
+import { systemPrompt, EXAMPLES } from './persona.js';
 
 let engine = null;
 let loadedModel = null;
@@ -67,13 +67,16 @@ export async function reply(history, onToken) {
   if (!engine) throw new Error('Luna is asleep: wake her first.');
   const messages = [
     { role: 'system', content: systemPrompt() },
+    ...EXAMPLES,
     ...history.slice(-HISTORY_TURNS),
   ];
   const stream = await engine.chat.completions.create({
     messages,
     stream: true,
-    temperature: 0.85,
-    top_p: 0.95,
+    temperature: 0.7,
+    top_p: 0.9,
+    frequency_penalty: 0.3,
+    presence_penalty: 0.2,
     max_tokens: MAX_REPLY_TOKENS,
   });
   let text = '';

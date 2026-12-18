@@ -12,6 +12,6 @@ export const MODELS = [
 export const DEFAULT_MODEL = MODELS[0].id;
 
 // How many past messages she keeps in her head at once (her context is small).
-export const HISTORY_TURNS = 12;
+export const HISTORY_TURNS = 10;
 // Longest reply in tokens (about 0.75 words each).
 export const MAX_REPLY_TOKENS = 180;
