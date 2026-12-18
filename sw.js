@@ -1,6 +1,6 @@
 // Lets Luna Lite open with no connection. Caches the page, its code and the
 // three.js libraries. (Her brain is cached separately by WebLLM itself.)
-const CACHE = 'luna-lite-v3';
+const CACHE = 'luna-lite-v5';
 const CORE = ['./', './index.html', './app.js', './brain.js', './worker.js', './persona.js',
   './config.js', './animationManager.js', './audioManager.js', './webllm.js', './manifest.json', './icon.png'];
 
@@ -8,7 +8,11 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+  // Only clear OLD copies of this page's own cache. Never touch WebLLM's caches
+  // (her downloaded brain lives there too).
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys
+    .filter((k) => k.startsWith('luna-lite-') && k !== CACHE)
+    .map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

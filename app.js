@@ -197,7 +197,14 @@ async function wakeLuna() {
   try {
     await brain.askToKeepFiles();
     await brain.wake(modelId, ({ text, progress }) => {
-      setStatus(progress < 1 ? `Waking Luna (${info?.label.split(':')[0] || modelId})\u2026 ${Math.round(progress * 100)}%` : 'Almost there\u2026');
+      // Say which phase she is in, so loading from storage isn't mistaken for a re-download.
+      const t = text || '';
+      const phase = /Loading model from cache/i.test(t) ? 'Loading her brain from the iPad (no download)'
+        : /Fetching param cache/i.test(t) ? 'Downloading her brain'
+        : /shader/i.test(t) ? 'Warming up'
+        : 'Waking Luna';
+      const mb = t.match(/([\d.]+\s*MB)\s*(fetched|loaded)/i);
+      setStatus(progress < 1 ? `${phase}\u2026 ${Math.round(progress * 100)}%${mb ? ` (${mb[1]})` : ''}` : 'Almost there\u2026');
       $('progress').style.width = Math.round(progress * 100) + '%';
       console.log(text);
     });
