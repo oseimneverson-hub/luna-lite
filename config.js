@@ -1,3 +1,6 @@
+// Shown in settings so you can tell which version the iPad is running.
+export const VERSION = 'v1g';
+
 // Luna Lite settings.
 // Same name the PC frontend uses, so audioManager.js works unchanged.
 export const MOUTH_THRESHOLD = 5;

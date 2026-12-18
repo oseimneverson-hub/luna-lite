@@ -1,8 +1,8 @@
 // Lets Luna Lite open with no connection. Caches the page, its code and the
 // three.js libraries. (Her brain is cached separately by WebLLM itself.)
-const CACHE = 'luna-lite-v6';
+const CACHE = 'luna-lite-v7';
 const CORE = ['./', './index.html', './app.js', './brain.js', './worker.js', './persona.js',
-  './config.js', './animationManager.js', './audioManager.js', './avatarRecolor.js', './webllm.js', './manifest.json', './icon.png'];
+  './config.js', './animationManager.js', './audioManager.js', './avatarRecolor.js', './kemonoAttachment.js', './loadMixamoAnimation.js', './mixamoVRMRigMap.js', './webllm.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -22,7 +22,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (url.origin === location.origin) {
-    e.respondWith(fetch(e.request).then((r) => {
+    // no-cache: always check GitHub for a newer copy, so updates show up right away.
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true })));

@@ -84,8 +84,8 @@
   <div id="placeholder" hidden>
     <div class="card">
       <strong>Load Luna&rsquo;s avatar</strong>
-      <p>Pick <b>Luna.vrm</b> from the Files app. It stays on this iPad only and is never uploaded anywhere. You can also skip this and chat with her by text.</p>
-      <button class="primary" onclick="document.getElementById('vrm-input').click()">Choose Luna.vrm</button>
+      <p>Pick <b>Luna_Lite.vrm</b> (plus Kemono.fbx, Tex.png and Idle.fbx for her ears and idle pose) from the Files app. It stays on this iPad only and is never uploaded anywhere. You can also skip this and chat with her by text.</p>
+      <button class="primary" onclick="document.getElementById('vrm-input').click()">Choose Luna&rsquo;s files</button>
       <p class="hint" style="margin-top:12px"><a href="#" style="color:var(--muted)" onclick="document.getElementById('placeholder').hidden=true;return false;">Skip for now</a></p>
     </div>
   </div>
@@ -94,6 +94,7 @@
   <button id="settings-btn" aria-label="Settings">&#9881;</button>
 
   <div id="settings" hidden>
+    <div class="hint" id="version"></div>
     <label>Brain
       <select id="model-select"></select>
     </label>
@@ -102,7 +103,7 @@
       <select id="voice-select"></select>
     </label>
     <div class="buttons">
-      <button class="plain" id="change-avatar">Change avatar</button>
+      <button class="plain" id="change-avatar">Load Luna&rsquo;s files</button>
       <button class="plain" id="clear-chat">Clear chat</button>
     </div>
   </div>
@@ -120,7 +121,7 @@
     <button class="primary" id="send" disabled>Send</button>
   </div>
 
-  <input type="file" id="vrm-input" accept=".vrm,model/gltf-binary,application/octet-stream" hidden />
+  <input type="file" id="vrm-input" multiple hidden />
 
   <script type="module" src="./app.js"></script>
 </body>
