@@ -1,0 +1,9 @@
+{
+  "name": "Luna Lite",
+  "short_name": "Luna",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#14101c",
+  "theme_color": "#14101c",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

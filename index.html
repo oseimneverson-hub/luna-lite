@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Luna Lite</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Luna" />
+  <meta name="theme-color" content="#14101c" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+      "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.1/lib/three-vrm.module.js"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg-top: #2a1d3d; --bg-bottom: #0e0b14;
+      --panel: rgba(20, 16, 28, 0.82); --line: rgba(255, 255, 255, 0.12);
+      --text: #f4eff8; --muted: #b8aec6; --accent: #e0455f; --you: #8fc1ff;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text);
+      font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(var(--bg-top), var(--bg-bottom)); }
+    #stage { position: fixed; inset: 0; }
+    #stage canvas { display: block; }
+
+    #status { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 50%; transform: translateX(-50%);
+      background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
+      font-size: 14px; color: var(--muted); max-width: calc(100% - 120px); text-align: center; }
+    #settings-btn { position: fixed; top: calc(env(safe-area-inset-top) + 10px); right: 14px; width: 44px; height: 44px;
+      border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 20px; }
+
+    #placeholder { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
+    #placeholder[hidden] { display: none; }
+    #placeholder .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px; max-width: 420px; }
+    #placeholder p { color: var(--muted); margin: 8px 0 16px; }
+
+    #subtitle { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 92px);
+      width: min(680px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line);
+      border-radius: 16px; padding: 12px 16px; font-size: 18px; text-align: center; }
+    #subtitle.you { color: var(--you); font-size: 16px; }
+
+    #bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px);
+      width: min(680px, calc(100% - 32px)); display: flex; gap: 8px; }
+    #input { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--panel); color: var(--text); font-size: 16px; }
+    button.primary { padding: 14px 18px; border-radius: 14px; border: 0; background: var(--accent); color: white;
+      font-size: 16px; font-weight: 600; }
+    button.primary:disabled { opacity: 0.45; }
+    button.plain { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: transparent;
+      color: var(--text); font-size: 15px; }
+
+    #wake-area { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 92px);
+      display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, calc(100% - 32px)); }
+    #wake { width: 100%; }
+    #progress-wrap { width: 100%; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+    #progress { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+    .hint { font-size: 13px; color: var(--muted); text-align: center; }
+
+    #settings { position: fixed; top: calc(env(safe-area-inset-top) + 64px); right: 14px; width: min(360px, calc(100% - 28px));
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px; }
+    #settings[hidden] { display: none; }
+    #settings label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    #settings label.row { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 15px; }
+    #settings select { width: 100%; padding: 10px; border-radius: 10px; background: #1d1726; color: var(--text); border: 1px solid var(--line); font-size: 15px; }
+    #settings .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div id="placeholder" hidden>
+    <div class="card">
+      <strong>Load Luna&rsquo;s avatar</strong>
+      <p>Pick <b>Luna.vrm</b> from the Files app. It stays on this iPad only and is never uploaded anywhere. You can also skip this and chat with her by text.</p>
+      <button class="primary" onclick="document.getElementById('vrm-input').click()">Choose Luna.vrm</button>
+      <p class="hint" style="margin-top:12px"><a href="#" style="color:var(--muted)" onclick="document.getElementById('placeholder').hidden=true;return false;">Skip for now</a></p>
+    </div>
+  </div>
+
+  <div id="status" hidden></div>
+  <button id="settings-btn" aria-label="Settings">&#9881;</button>
+
+  <div id="settings" hidden>
+    <label>Brain
+      <select id="model-select"></select>
+    </label>
+    <label class="row"><input type="checkbox" id="voice-on" /> Speak replies out loud</label>
+    <label>Voice (Premium/Enhanced voices sound best: Settings &rarr; Accessibility &rarr; Spoken Content &rarr; Voices)
+      <select id="voice-select"></select>
+    </label>
+    <div class="buttons">
+      <button class="plain" id="change-avatar">Change avatar</button>
+      <button class="plain" id="clear-chat">Clear chat</button>
+    </div>
+  </div>
+
+  <div id="subtitle" hidden></div>
+
+  <div id="wake-area">
+    <button class="primary" id="wake">Wake Luna</button>
+    <div id="progress-wrap" hidden><div id="progress"></div></div>
+    <div class="hint">First wake downloads her brain (about 2 GB). Use Wi-Fi if you can; after that she works offline.</div>
+  </div>
+
+  <div id="bar">
+    <input id="input" type="text" placeholder="Say something to Luna&hellip;" autocomplete="off" disabled />
+    <button class="primary" id="send" disabled>Send</button>
+  </div>
+
+  <input type="file" id="vrm-input" accept=".vrm,model/gltf-binary,application/octet-stream" hidden />
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
