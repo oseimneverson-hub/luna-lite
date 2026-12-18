@@ -1,8 +1,8 @@
 // Lets Luna Lite open with no connection. Caches the page, its code and the
 // three.js libraries. (Her brain is cached separately by WebLLM itself.)
-const CACHE = 'luna-lite-v5';
+const CACHE = 'luna-lite-v6';
 const CORE = ['./', './index.html', './app.js', './brain.js', './worker.js', './persona.js',
-  './config.js', './animationManager.js', './audioManager.js', './webllm.js', './manifest.json', './icon.png'];
+  './config.js', './animationManager.js', './audioManager.js', './avatarRecolor.js', './webllm.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
