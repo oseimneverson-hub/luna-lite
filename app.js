@@ -7,8 +7,8 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { AnimationManager } from './animationManager.js';
 import { AudioManager } from './audioManager.js';
 import { recolorAvatar } from './avatarRecolor.js';
-import { attachKemono } from './kemonoAttachment.js';
-import { loadMixamoAnimation } from './loadMixamoAnimation.js';
+// Ears and idle code load on demand, so a missing file can't freeze the whole page.
+const loadExtrasCode = () => Promise.all([import('./kemonoAttachment.js'), import('./loadMixamoAnimation.js')]);
 import { MODELS, DEFAULT_MODEL, VERSION } from './config.js';
 import { splitEmotion } from './persona.js';
 import * as brain from './brain.js';
@@ -65,6 +65,10 @@ const HIDE_PARTS = [
 // Her ears (Kemono.fbx + Tex.png) and idle animation (Idle.fbx), same files the PC uses.
 // Like the avatar, they're picked from the Files app once and kept on the iPad only.
 async function attachExtras() {
+  let attachKemono, loadMixamoAnimation;
+  try {
+    [{ attachKemono }, { loadMixamoAnimation }] = await loadExtrasCode();
+  } catch (err) { console.warn('Ears/idle code missing', err); setStatus('Ears and idle files are missing on GitHub: upload kemonoAttachment.js, loadMixamoAnimation.js and mixamoVRMRigMap.js.'); return; }
   const [earsFbx, earsTex, idleFbx] = await Promise.all(['ears_fbx', 'ears_tex', 'idle_fbx'].map((k) => idbGet(k).catch(() => null)));
   if (kemono?.object) { scene.remove(kemono.object); kemono = null; }
   if (earsFbx && earsTex) {
@@ -333,7 +337,8 @@ renderer.setAnimationLoop(() => {
 });
 
 // ---------- Start ----------
-$('version').textContent = 'Luna Lite ' + VERSION;
+if ($('version')) $('version').textContent = 'Luna Lite ' + VERSION;
+window.lunaLiteStarted = true;
 if (!navigator.gpu) setStatus('This browser has no WebGPU, so Luna\u2019s brain can\u2019t run here.');
 loadSavedAvatar();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

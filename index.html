@@ -123,6 +123,19 @@
 
   <input type="file" id="vrm-input" multiple hidden />
 
+  <script>
+    // If the page's code fails to start, say so on screen instead of looking frozen.
+    window.addEventListener('error', (e) => {
+      const el = document.getElementById('status');
+      if (el) { el.hidden = false; el.textContent = 'Luna Lite hit a problem: ' + (e.message || 'a file failed to load') + '. Make sure every file is uploaded to GitHub, then reload.'; }
+    });
+    setTimeout(() => {
+      if (!window.lunaLiteStarted) {
+        const el = document.getElementById('status');
+        if (el) { el.hidden = false; el.textContent = 'Luna Lite didn\u2019t start. A file is probably missing or still updating on GitHub: wait a minute, then fully close and reopen.'; }
+      }
+    }, 15000);
+  </script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // Lets Luna Lite open with no connection. Caches the page, its code and the
 // three.js libraries. (Her brain is cached separately by WebLLM itself.)
-const CACHE = 'luna-lite-v7';
+const CACHE = 'luna-lite-v8';
 const CORE = ['./', './index.html', './app.js', './brain.js', './worker.js', './persona.js',
   './config.js', './animationManager.js', './audioManager.js', './avatarRecolor.js', './kemonoAttachment.js', './loadMixamoAnimation.js', './mixamoVRMRigMap.js', './webllm.js', './manifest.json', './icon.png'];
 
