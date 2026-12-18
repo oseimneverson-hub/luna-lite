@@ -1,22 +1,65 @@
 // Luna Lite's brain: a small language model running on the iPad's GPU (WebLLM).
-import { CreateWebWorkerMLCEngine } from './webllm.js';
+import { CreateWebWorkerMLCEngine, prebuiltAppConfig } from './webllm.js';
 import { HISTORY_TURNS, MAX_REPLY_TOKENS } from './config.js';
 import { systemPrompt } from './persona.js';
 
 let engine = null;
 let loadedModel = null;
+let lastProgressText = '';
 
 export function isAwake() { return !!engine; }
 
+// Turns whatever was thrown into readable text (Safari sometimes throws non-Error values).
+export function describeError(err) {
+  if (!err) return 'unknown error';
+  if (typeof err === 'string') return err;
+  const parts = [err.name, err.message, err.reason?.message, err.error?.message, err.filename && `${err.filename}:${err.lineno}`]
+    .filter(Boolean);
+  if (!parts.length) { try { parts.push(JSON.stringify(err)); } catch { parts.push(String(err)); } }
+  return parts.join(' - ');
+}
+
+function savedBackend() { try { return localStorage.getItem('lunaLite.cacheBackend'); } catch { return null; } }
+function saveBackend(b) { try { localStorage.setItem('lunaLite.cacheBackend', b); } catch {} }
+
+async function tryLoad(modelId, backend, onProgress) {
+  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  // If the worker itself crashes, turn that into a readable error instead of hanging.
+  const crashed = new Promise((_, reject) => {
+    worker.addEventListener('error', (e) => reject(new Error('Brain worker crashed: ' + describeError(e))));
+  });
+  const load = CreateWebWorkerMLCEngine(worker, modelId, {
+    appConfig: { ...prebuiltAppConfig, cacheBackend: backend },
+    initProgressCallback: (p) => { lastProgressText = p.text || ''; onProgress?.({ text: p.text, progress: p.progress ?? 0 }); },
+  });
+  try {
+    return await Promise.race([load, crashed]);
+  } catch (err) {
+    worker.terminate();
+    throw err;
+  }
+}
+
 // Downloads (first time only) and loads the model. onProgress gets {text, progress 0..1}.
+// Tries Safari's Cache storage first, then IndexedDB storage if that fails.
+// Already-downloaded pieces are kept, so a retry continues where it stopped.
 export async function wake(modelId, onProgress) {
   if (engine && loadedModel === modelId) return;
   if (engine) { try { await engine.unload(); } catch {} engine = null; }
-  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  engine = await CreateWebWorkerMLCEngine(worker, modelId, {
-    initProgressCallback: (p) => onProgress?.({ text: p.text, progress: p.progress ?? 0 }),
-  });
-  loadedModel = modelId;
+  const order = savedBackend() === 'indexeddb' ? ['indexeddb', 'cache'] : ['cache', 'indexeddb'];
+  const errors = [];
+  for (const backend of order) {
+    try {
+      engine = await tryLoad(modelId, backend, onProgress);
+      loadedModel = modelId;
+      saveBackend(backend);
+      return;
+    } catch (err) {
+      errors.push(`[${backend}] ${describeError(err)}${lastProgressText ? ` (last step: ${lastProgressText})` : ''}`);
+      console.warn('Wake failed with', backend, err);
+    }
+  }
+  throw new Error(errors.join(' | '));
 }
 
 // Streams a reply. history = [{role:'user'|'assistant', content}]. onToken gets the text so far.

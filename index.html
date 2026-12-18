@@ -35,7 +35,8 @@
 
     #status { position: fixed; top: calc(env(safe-area-inset-top) + 14px); left: 50%; transform: translateX(-50%);
       background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
-      font-size: 14px; color: var(--muted); max-width: calc(100% - 120px); text-align: center; }
+      font-size: 14px; color: var(--muted); max-width: calc(100% - 120px); text-align: center;
+      max-height: 40vh; overflow-y: auto; border-radius: 16px; -webkit-user-select: text; user-select: text; }
     #settings-btn { position: fixed; top: calc(env(safe-area-inset-top) + 10px); right: 14px; width: 44px; height: 44px;
       border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 20px; }
 

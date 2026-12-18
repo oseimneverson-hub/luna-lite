@@ -209,7 +209,7 @@ async function wakeLuna() {
     if (!history.length) showSubtitle('...Oh. Pocket-sized me is awake. Don\u2019t get used to it.');
   } catch (err) {
     $('wake').disabled = false;
-    setStatus('Luna couldn\u2019t wake up: ' + err.message);
+    setStatus('Luna couldn\u2019t wake up: ' + brain.describeError(err) + '. Tap Wake Luna to retry; finished pieces are kept.');
   }
 }
 $('wake').addEventListener('click', () => { $('progress-wrap').hidden = false; wakeLuna(); });
@@ -238,7 +238,7 @@ async function send() {
     await speak(said);
   } catch (err) {
     anim?.setState('idle');
-    showSubtitle('(Luna glitched: ' + err.message + ')');
+    showSubtitle('(Luna glitched: ' + brain.describeError(err) + ')');
   } finally {
     busy = false;
   }
