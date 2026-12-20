@@ -75,6 +75,9 @@
     #settings label.row { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 15px; }
     #settings select { width: 100%; padding: 10px; border-radius: 10px; background: #1d1726; color: var(--text); border: 1px solid var(--line); font-size: 15px; }
     #settings .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    #eyes-preview { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 14px; width: 120px; height: 90px;
+      object-fit: cover; border-radius: 12px; border: 1px solid var(--line); transform: scaleX(-1); background: #000; }
+    #look { font-size: 20px; padding: 10px 14px; border-radius: 14px; background: var(--panel); }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -99,7 +102,9 @@
       <select id="model-select"></select>
     </label>
     <label class="row"><input type="checkbox" id="voice-on" /> Speak replies out loud</label>
-    <label>Voice (Premium/Enhanced voices sound best: Settings &rarr; Accessibility &rarr; Spoken Content &rarr; Voices)
+    <label class="row"><input type="checkbox" id="eyes-on" /> Let Luna see (camera)</label>
+    <div class="hint">First time downloads her eyes (about 320 MB). She looks each time you send a message.</div>
+    <label>Voice (Luna voice sounds natural and moves her lips to the real sound)
       <select id="voice-select"></select>
     </label>
     <div class="buttons">
@@ -109,6 +114,7 @@
   </div>
 
   <div id="subtitle" hidden></div>
+  <video id="eyes-preview" hidden playsinline muted></video>
 
   <div id="wake-area">
     <button class="primary" id="wake">Wake Luna</button>
@@ -118,6 +124,7 @@
 
   <div id="bar">
     <input id="input" type="text" placeholder="Say something to Luna&hellip;" autocomplete="off" disabled />
+    <button class="plain" id="look" hidden title="Have Luna look at you">&#128065;</button>
     <button class="primary" id="send" disabled>Send</button>
   </div>
 

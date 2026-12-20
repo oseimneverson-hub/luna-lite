@@ -12,6 +12,8 @@ const loadExtrasCode = () => Promise.all([import('./kemonoAttachment.js'), impor
 import { MODELS, DEFAULT_MODEL, VERSION } from './config.js';
 import { splitEmotion } from './persona.js';
 import * as brain from './brain.js';
+import * as eyes from './eyes.js';
+import * as voice from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -55,6 +57,47 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   frameCamera();
 });
+
+// ---------- Shared audio (one context + one <audio>, unlocked by a tap) ----------
+// iPad Safari only plays sound that a tap has "unlocked", so all of Luna's clips go
+// through one audio element that the first tap unlocks.
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+let sharedCtx = null, sharedEl = null, sharedAnalyser = null;
+function unlockAudio() {
+  try {
+    if (!sharedCtx) {
+      sharedCtx = new (window.AudioContext || window.webkitAudioContext)();
+      sharedEl = new Audio();
+      sharedEl.playsInline = true;
+      sharedEl.style.display = 'none';
+      document.body.appendChild(sharedEl);
+      const src = sharedCtx.createMediaElementSource(sharedEl);
+      sharedAnalyser = sharedCtx.createAnalyser();
+      sharedAnalyser.fftSize = 2048;
+      src.connect(sharedAnalyser);
+      sharedAnalyser.connect(sharedCtx.destination);
+    }
+    sharedCtx.resume();
+    if (sharedEl.paused && !sharedEl.src.startsWith('blob:')) { sharedEl.src = SILENT_WAV; sharedEl.play().catch(() => {}); }
+  } catch (err) { console.warn('Audio unlock failed', err); }
+}
+// Your AudioManager, but reusing the shared (unlocked) audio instead of making a new one per clip.
+class LiteAudioManager extends AudioManager {
+  async setupAudio(url) {
+    unlockAudio();
+    this.audioElement = sharedEl;
+    this.audioContext = sharedCtx;
+    this.analyser = sharedAnalyser;
+    this.timeDomainData = new Uint8Array(sharedAnalyser.fftSize);
+    this.freqData = new Uint8Array(sharedAnalyser.frequencyBinCount);
+    await new Promise((res, rej) => {
+      sharedEl.oncanplaythrough = res;
+      sharedEl.onerror = () => rej(new Error('Audio clip failed to load'));
+      sharedEl.src = url;
+      sharedEl.load();
+    });
+  }
+}
 
 // Same parts the PC loader hides (halo, headband, old uniform leftovers, pendant).
 const HIDE_PARTS = [
@@ -112,7 +155,7 @@ async function loadAvatar(url) {
   });
   scene.add(vrm.scene);
   try { recolorAvatar(vrm); } catch (err) { console.warn('Recolour skipped', err); }   // her outfit tints, same as the PC page
-  audioMgr = new AudioManager(vrm);
+  audioMgr = new LiteAudioManager(vrm);
   anim = new AnimationManager(vrm, audioMgr, renderer, scene, camera, null);
   // VRM 0.x models (Luna) have mirrored arm axes, so the resting-arms angle flips sign.
   // (On the PC a Mixamo idle animation poses her arms, so this never showed up there.)
@@ -187,22 +230,69 @@ function refreshVoices() {
   const rank = (v) => (/premium/i.test(v.name) ? 0 : /enhanced/i.test(v.name) ? 1 : 2);
   voices.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const sel = $('voice-select');
-  const saved = store.get('voice', '');
-  sel.innerHTML = voices.map((v) => `<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('');
-  if (saved && voices.some((v) => v.voiceURI === saved)) sel.value = saved;
+  const saved = store.get('voice', 'kokoro:af_heart');
+  sel.innerHTML =
+    '<optgroup label="Luna voice (natural, ~330 MB once)">' +
+    voice.VOICES.map((v) => `<option value="kokoro:${v.id}">${v.label}</option>`).join('') +
+    '</optgroup><optgroup label="iPad voices (robotic, no download)">' +
+    voices.map((v) => `<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('') +
+    '</optgroup>';
+  sel.value = [...sel.options].some((o) => o.value === saved) ? saved : 'kokoro:af_heart';
 }
-if ('speechSynthesis' in window) {
-  refreshVoices();
-  speechSynthesis.onvoiceschanged = refreshVoices;
+refreshVoices();
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = refreshVoices;
+$('voice-select').addEventListener('change', (e) => {
+  store.set('voice', e.target.value);
+  if (e.target.value.startsWith('kokoro:')) loadNaturalVoice();
+});
+
+// Downloads/loads her natural voice in the background (first time ~330 MB).
+function loadNaturalVoice() {
+  const files = {};
+  return voice.load((p) => {
+    files[p.file] = p;
+    const all = Object.values(files);
+    const loaded = all.reduce((a, f) => a + f.loaded, 0), total = all.reduce((a, f) => a + f.total, 0);
+    setStatus(`Downloading her voice\u2026 ${Math.round(loaded / 1e6)} / ${Math.round(total / 1e6)} MB`);
+  }).then(() => setStatus('')).catch((err) => setStatus('Her natural voice failed to load: ' + brain.describeError(err) + '. Using the iPad voice for now.'));
 }
-$('voice-select').addEventListener('change', (e) => store.set('voice', e.target.value));
+
+// Plays one clip through your lip-sync (or plainly, if her avatar isn't loaded).
+async function playClip(url) {
+  unlockAudio();
+  if (audioMgr && anim) {
+    await audioMgr.setupAudio(url);
+    await audioMgr.analyzeAudio();
+    anim.setState('talking');
+    await new Promise((res) => { sharedEl.onended = res; sharedEl.onerror = res; anim.play(); });
+    anim.stop();
+  } else {
+    sharedEl.src = url;
+    await new Promise((res) => { sharedEl.onended = res; sharedEl.onerror = res; sharedEl.play().catch(res); });
+  }
+}
 
 let speaking = false, mouthPulse = 0;
-function speak(text) {
-  if (!store.get('voiceOn', true) || !('speechSynthesis' in window) || !text) return Promise.resolve();
+async function speak(text) {
+  if (!store.get('voiceOn', true) || !text) return;
+  const choice = $('voice-select').value || '';
+  if (choice.startsWith('kokoro:')) {
+    try {
+      await voice.speak(text, { voice: choice.slice(7) }, playClip);
+      anim?.setState('idle');
+      return;
+    } catch (err) {
+      console.warn('Natural voice failed; using the iPad voice', err);
+      anim?.setState('idle');
+    }
+  }
+  return speakSystem(text);
+}
+function speakSystem(text) {
+  if (!('speechSynthesis' in window)) return Promise.resolve();
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = voices.find((x) => x.voiceURI === $('voice-select').value);
+    const v = voices.find((x) => x.voiceURI === $('voice-select').value) || voices[0];
     if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = 1.02; u.pitch = 1.15;
     u.onstart = () => { speaking = true; anim?.setState('talking'); };
@@ -274,22 +364,29 @@ async function wakeLuna() {
     setStatus('Luna couldn\u2019t wake up: ' + brain.describeError(err) + '. Tap Wake Luna to retry; finished pieces are kept.');
   }
 }
-$('wake').addEventListener('click', () => { $('progress-wrap').hidden = false; wakeLuna(); });
+$('wake').addEventListener('click', async () => {
+  unlockAudio();
+  $('progress-wrap').hidden = false;
+  await wakeLuna();
+  if (brain.isAwake() && store.get('voiceOn', true) && ($('voice-select').value || '').startsWith('kokoro:')) loadNaturalVoice();
+});
 
 async function send() {
   const text = $('input').value.trim();
   if (!text || busy || !brain.isAwake()) return;
   unlockSpeech();
+  unlockAudio();
   busy = true;
   $('input').value = '';
   showSubtitle(text, 'you');
   history.push({ role: 'user', content: text });
   anim?.setState('thinking');
   try {
+    const seeing = await glance();
     const raw = await brain.reply(history, (soFar) => {
       const { text: shown } = splitEmotion(soFar);
       if (shown) showSubtitle(shown);
-    });
+    }, seeing);
     const { expression, text: said } = splitEmotion(raw);
     history.push({ role: 'assistant', content: raw });
     history = history.slice(-40);
@@ -306,6 +403,42 @@ async function send() {
   }
 }
 $('send').addEventListener('click', send);
+
+// ---------- Eyes (camera + small vision model) ----------
+async function glance() {
+  if (!eyes.isOn()) return null;
+  try { return await eyes.look(); } catch (err) { console.warn('Luna could not see', err); return null; }
+}
+async function setEyes(on) {
+  store.set('eyesOn', on);
+  $('eyes-on').checked = on;
+  if (!on) { eyes.turnOff(); $('eyes-preview').hidden = true; $('look').hidden = true; return; }
+  try {
+    $('eyes-preview').hidden = false;
+    const files = {};
+    await eyes.turnOn($('eyes-preview'), (p) => {
+      files[p.file] = p;
+      const all = Object.values(files);
+      const loaded = all.reduce((a, f) => a + f.loaded, 0), total = all.reduce((a, f) => a + f.total, 0);
+      setStatus(`Downloading her eyes\u2026 ${Math.round(loaded / 1e6)} / ${Math.round(total / 1e6)} MB`);
+    });
+    setStatus('');
+    $('look').hidden = false;
+  } catch (err) {
+    eyes.turnOff();
+    $('eyes-preview').hidden = true;
+    $('eyes-on').checked = false;
+    store.set('eyesOn', false);
+    setStatus('Luna can\u2019t see: ' + brain.describeError(err) + (/denied|NotAllowed/i.test(String(err)) ? ' (allow the camera for this site in Settings > Apps > Safari > Camera)' : ''));
+  }
+}
+$('eyes-on').addEventListener('change', (e) => setEyes(e.target.checked));
+// The eye button: she takes a look and says something without you typing.
+$('look').addEventListener('click', async () => {
+  if (busy || !brain.isAwake()) return;
+  $('input').value = '(You glance at me through the camera. Say something about what you see.)';
+  await send();
+});
 $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
 
 // ---------- Settings panel ----------
@@ -337,8 +470,11 @@ renderer.setAnimationLoop(() => {
 });
 
 // ---------- Start ----------
+if (store.get('eyesOn', false)) setEyes(true);
 if ($('version')) $('version').textContent = 'Luna Lite ' + VERSION;
 window.lunaLiteStarted = true;
+// Handy for testing her voice without waking her brain: lunaSay('Hello there.')
+window.lunaSay = (text) => { unlockAudio(); return speak(text); };
 if (!navigator.gpu) setStatus('This browser has no WebGPU, so Luna\u2019s brain can\u2019t run here.');
 loadSavedAvatar();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

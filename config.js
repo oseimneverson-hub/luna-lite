@@ -1,5 +1,5 @@
 // Shown in settings so you can tell which version the iPad is running.
-export const VERSION = 'v1h';
+export const VERSION = 'v2b';
 
 // Luna Lite settings.
 // Same name the PC frontend uses, so audioManager.js works unchanged.

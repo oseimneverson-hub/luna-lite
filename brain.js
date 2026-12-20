@@ -63,12 +63,17 @@ export async function wake(modelId, onProgress) {
 }
 
 // Streams a reply. history = [{role:'user'|'assistant', content}]. onToken gets the text so far.
-export async function reply(history, onToken) {
+// seeing: optional description of what the iPad camera shows right now (added to his latest message only).
+export async function reply(history, onToken, seeing = null) {
   if (!engine) throw new Error('Luna is asleep: wake her first.');
+  const recent = history.slice(-HISTORY_TURNS).map((m) => ({ ...m }));
+  if (seeing && recent.length && recent[recent.length - 1].role === 'user') {
+    recent[recent.length - 1].content += `\n\n(What you can see through the iPad camera right now: ${seeing})`;
+  }
   const messages = [
     { role: 'system', content: systemPrompt() },
     ...EXAMPLES,
-    ...history.slice(-HISTORY_TURNS),
+    ...recent,
   ];
   const stream = await engine.chat.completions.create({
     messages,
