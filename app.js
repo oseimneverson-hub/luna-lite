@@ -232,7 +232,7 @@ function refreshVoices() {
   const sel = $('voice-select');
   const saved = store.get('voice', 'kokoro:af_heart');
   sel.innerHTML =
-    '<optgroup label="Luna voice (natural, ~330 MB once)">' +
+    '<optgroup label="Luna voice (natural, ~90 MB once)">' +
     voice.VOICES.map((v) => `<option value="kokoro:${v.id}">${v.label}</option>`).join('') +
     '</optgroup><optgroup label="iPad voices (robotic, no download)">' +
     voices.map((v) => `<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('') +
@@ -335,12 +335,19 @@ function showSubtitle(text, who = 'luna') {
   el.hidden = !text;
 }
 
+// ---------- Crash guard ----------
+// If Safari runs out of memory it kills the page mid-load. We note what was loading;
+// if that note is still there on the next start, the last load crashed, so we start safe.
+function markLoading(stage) { store.set('loadingStage', stage); }
+function doneLoading() { store.set('loadingStage', null); }
+
 async function wakeLuna() {
   const modelId = store.get('model', DEFAULT_MODEL);
   const info = MODELS.find((m) => m.id === modelId);
   $('wake').disabled = true;
   try {
     await brain.askToKeepFiles();
+    markLoading('brain (' + (info?.label.split(':')[0] || modelId) + ')');
     await brain.wake(modelId, ({ text, progress }) => {
       // Say which phase she is in, so loading from storage isn't mistaken for a re-download.
       const t = text || '';
@@ -353,6 +360,7 @@ async function wakeLuna() {
       $('progress').style.width = Math.round(progress * 100) + '%';
       console.log(text);
     });
+    doneLoading();
     $('wake-area').hidden = true;
     $('progress-wrap').hidden = true;
     $('input').disabled = false;
@@ -360,6 +368,7 @@ async function wakeLuna() {
     setStatus('');
     if (!history.length) showSubtitle('...Oh. Pocket-sized me is awake. Don\u2019t get used to it.');
   } catch (err) {
+    doneLoading();
     $('wake').disabled = false;
     setStatus('Luna couldn\u2019t wake up: ' + brain.describeError(err) + '. Tap Wake Luna to retry; finished pieces are kept.');
   }
@@ -368,7 +377,12 @@ $('wake').addEventListener('click', async () => {
   unlockAudio();
   $('progress-wrap').hidden = false;
   await wakeLuna();
-  if (brain.isAwake() && store.get('voiceOn', true) && ($('voice-select').value || '').startsWith('kokoro:')) loadNaturalVoice();
+  if (!brain.isAwake()) return;
+  // One thing at a time after the brain, so memory use climbs gently.
+  if (store.get('voiceOn', true) && ($('voice-select').value || '').startsWith('kokoro:')) {
+    markLoading('voice'); await loadNaturalVoice(); doneLoading();
+  }
+  if (store.get('eyesOn', false)) { markLoading('eyes'); await setEyes(true); doneLoading(); }
 });
 
 async function send() {
@@ -413,6 +427,9 @@ async function setEyes(on) {
   store.set('eyesOn', on);
   $('eyes-on').checked = on;
   if (!on) { eyes.turnOff(); $('eyes-preview').hidden = true; $('look').hidden = true; return; }
+  if (!brain.isAwake()) { setStatus('Her eyes will open after you wake her.'); setTimeout(() => setStatus(''), 3000); return; }
+  // With the big 8B brain on the GPU, her eyes run on the processor instead to save GPU memory.
+  eyes.preferCpu(/8B/.test(store.get('model', DEFAULT_MODEL)));
   try {
     $('eyes-preview').hidden = false;
     const files = {};
@@ -432,7 +449,10 @@ async function setEyes(on) {
     setStatus('Luna can\u2019t see: ' + brain.describeError(err) + (/denied|NotAllowed/i.test(String(err)) ? ' (allow the camera for this site in Settings > Apps > Safari > Camera)' : ''));
   }
 }
-$('eyes-on').addEventListener('change', (e) => setEyes(e.target.checked));
+$('eyes-on').addEventListener('change', async (e) => {
+  if (e.target.checked && brain.isAwake()) { markLoading('eyes'); await setEyes(true); doneLoading(); }
+  else await setEyes(e.target.checked);
+});
 // The eye button: she takes a look and says something without you typing.
 $('look').addEventListener('click', async () => {
   if (busy || !brain.isAwake()) return;
@@ -470,7 +490,17 @@ renderer.setAnimationLoop(() => {
 });
 
 // ---------- Start ----------
-if (store.get('eyesOn', false)) setEyes(true);
+$('eyes-on').checked = store.get('eyesOn', false);
+{
+  const crashed = store.get('loadingStage', null);
+  if (crashed) {
+    doneLoading();
+    if (/eyes/.test(crashed)) store.set('eyesOn', false), ($('eyes-on').checked = false);
+    setStatus(`Last time the iPad ran out of memory while loading her ${crashed}. ` +
+      (/eyes/.test(crashed) ? 'Her eyes are switched off for now. ' : '') +
+      'Close other apps and try again, or pick a lighter brain (Hermes 3B) in \u2699\ufe0f.');
+  }
+}
 if ($('version')) $('version').textContent = 'Luna Lite ' + VERSION;
 window.lunaLiteStarted = true;
 // Handy for testing her voice without waking her brain: lunaSay('Hello there.')

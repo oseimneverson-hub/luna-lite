@@ -29,6 +29,11 @@ function startWorker() {
 
 export function isOn() { return !!stream; }
 
+// CPU mode keeps her eyes off the GPU when the big brain needs it (a bit slower per look).
+let cpuOnly = false;
+export function preferCpu(on) { cpuOnly = !!on; }
+const device = () => (!cpuOnly && navigator.gpu ? 'webgpu' : 'wasm');
+
 // Turns the camera and eyes on. previewEl: a <video> element to show what she sees.
 export async function turnOn(previewEl, progressCb) {
   onProgress = progressCb;
@@ -39,8 +44,7 @@ export async function turnOn(previewEl, progressCb) {
   video.playsInline = true;
   await video.play().catch(() => {});
   startWorker();
-  const device = navigator.gpu ? 'webgpu' : 'wasm';
-  await call({ type: 'load', device });
+  await call({ type: 'load', device: device() });
 }
 
 export function turnOff() {
@@ -59,7 +63,7 @@ export async function look() {
   const g = c.getContext('2d');
   g.drawImage(video, 0, 0, c.width, c.height);
   const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
-  const res = await call({ type: 'caption', blob, device: navigator.gpu ? 'webgpu' : 'wasm' });
+  const res = await call({ type: 'caption', blob, device: device() });
   console.log(`Luna saw (${res.ms} ms): ${res.text}`);
   return res.text;
 }

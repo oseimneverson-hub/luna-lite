@@ -14,7 +14,8 @@ export const VOICES = [
 let worker = null, nextId = 1, ready = false, loadingPromise = null;
 const pending = new Map();
 let onProgress = null;
-const device = () => (navigator.gpu ? 'webgpu' : 'wasm');
+// Her voice runs on the processor (small 8-bit model, ~90 MB) so the GPU stays free for her brain.
+const device = () => 'wasm';
 
 function call(msg) {
   const id = nextId++;
@@ -36,7 +37,7 @@ function startWorker() {
 
 export function isReady() { return ready; }
 
-// Downloads (first time, ~330 MB) and loads her voice.
+// Downloads (first time, ~90 MB) and loads her voice.
 export function load(progressCb) {
   onProgress = progressCb;
   if (ready) return Promise.resolve();

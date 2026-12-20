@@ -31,6 +31,9 @@ async function tryLoad(modelId, backend, onProgress) {
   const load = CreateWebWorkerMLCEngine(worker, modelId, {
     appConfig: { ...prebuiltAppConfig, cacheBackend: backend },
     initProgressCallback: (p) => { lastProgressText = p.text || ''; onProgress?.({ text: p.text, progress: p.progress ?? 0 }); },
+  }, {
+    // Her prompt + recent chat fits in 2048 tokens; a smaller window saves GPU memory.
+    context_window_size: 2048,
   });
   try {
     return await Promise.race([load, crashed]);
