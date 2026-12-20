@@ -62,9 +62,19 @@ window.addEventListener('resize', () => {
 // iPad Safari only plays sound that a tap has "unlocked", so all of Luna's clips go
 // through one audio element that the first tap unlocks.
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
-let sharedCtx = null, sharedEl = null, sharedAnalyser = null;
+let sharedCtx = null, sharedEl = null, sharedAnalyser = null, plainEl = null;
 function unlockAudio() {
   try {
+    // A second, plain audio element (not routed through Web Audio) as a backup: the camera
+    // can interrupt iPad's Web Audio, which would otherwise make her silent.
+    if (!plainEl) {
+      plainEl = new Audio();
+      plainEl.playsInline = true;
+      plainEl.style.display = 'none';
+      document.body.appendChild(plainEl);
+      plainEl.src = SILENT_WAV;
+      plainEl.play().catch(() => {});
+    }
     if (!sharedCtx) {
       sharedCtx = new (window.AudioContext || window.webkitAudioContext)();
       sharedEl = new Audio();
@@ -258,18 +268,29 @@ function loadNaturalVoice() {
 }
 
 // Plays one clip through your lip-sync (or plainly, if her avatar isn't loaded).
+let lastVoicePath = '';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function playClip(url) {
   unlockAudio();
-  if (audioMgr && anim) {
+  // Web Audio must be "running" for the lip-sync path to make sound (the camera can interrupt it).
+  if (sharedCtx && sharedCtx.state !== 'running') { try { await Promise.race([sharedCtx.resume(), wait(400)]); } catch {} }
+  if (audioMgr && anim && sharedCtx?.state === 'running') {
+    lastVoicePath = 'natural voice + real lip-sync';
     await audioMgr.setupAudio(url);
     await audioMgr.analyzeAudio();
     anim.setState('talking');
     await new Promise((res) => { sharedEl.onended = res; sharedEl.onerror = res; anim.play(); });
     anim.stop();
-  } else {
-    sharedEl.src = url;
-    await new Promise((res) => { sharedEl.onended = res; sharedEl.onerror = res; sharedEl.play().catch(res); });
+    return;
   }
+  // Backup: play the clip directly and move her mouth the simple way.
+  lastVoicePath = `natural voice + simple mouth (Web Audio was ${sharedCtx?.state || 'off'})`;
+  plainEl.src = url;
+  speaking = true;
+  anim?.setState('talking');
+  try {
+    await new Promise((res, rej) => { plainEl.onended = res; plainEl.onerror = () => rej(new Error('clip failed to play')); plainEl.play().catch(rej); });
+  } finally { speaking = false; }
 }
 
 let speaking = false, mouthPulse = 0;
@@ -284,8 +305,10 @@ async function speak(text) {
     } catch (err) {
       console.warn('Natural voice failed; using the iPad voice', err);
       anim?.setState('idle');
+      setStatus('Her natural voice failed (' + brain.describeError(err) + '), so she used the iPad voice.');
     }
   }
+  lastVoicePath = 'iPad voice';
   return speakSystem(text);
 }
 function speakSystem(text) {
@@ -472,6 +495,16 @@ $('voice-on').addEventListener('change', (e) => store.set('voiceOn', e.target.ch
 $('settings-btn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
 $('change-avatar').addEventListener('click', () => $('vrm-input').click());
 $('clear-chat').addEventListener('click', () => { history = []; store.set('history', []); showSubtitle(''); });
+// Test her voice right from settings (the tap also unlocks sound on the iPad).
+$('test-voice').addEventListener('click', async () => {
+  unlockAudio(); unlockSpeech();
+  if (($('voice-select').value || '').startsWith('kokoro:') && !voice.isReady()) setStatus('Loading her voice first\u2026');
+  const t0 = performance.now();
+  try {
+    await speak('Testing, testing. Can you hear me, Emperor?');
+    setStatus(`Voice test done in ${((performance.now() - t0) / 1000).toFixed(1)} s using: ${lastVoicePath || 'nothing (speaking is switched off)'}. If you heard nothing, check the iPad volume.`);
+  } catch (err) { setStatus('Voice test failed: ' + brain.describeError(err)); }
+});
 
 // ---------- Main loop ----------
 const clock = new THREE.Clock();
