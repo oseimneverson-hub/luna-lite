@@ -65,6 +65,10 @@ const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAI
 let sharedCtx = null, sharedEl = null, sharedAnalyser = null, plainEl = null;
 function unlockAudio() {
   try {
+    // Play like a media app: without this, iPad Safari mutes web audio when Silent Mode is on.
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+  } catch {}
+  try {
     // A second, plain audio element (not routed through Web Audio) as a backup: the camera
     // can interrupt iPad's Web Audio, which would otherwise make her silent.
     if (!plainEl) {
