@@ -428,8 +428,7 @@ async function setEyes(on) {
   $('eyes-on').checked = on;
   if (!on) { eyes.turnOff(); $('eyes-preview').hidden = true; $('look').hidden = true; return; }
   if (!brain.isAwake()) { setStatus('Her eyes will open after you wake her.'); setTimeout(() => setStatus(''), 3000); return; }
-  // With the big 8B brain on the GPU, her eyes run on the processor instead to save GPU memory.
-  eyes.preferCpu(/8B/.test(store.get('model', DEFAULT_MODEL)));
+  eyes.preferCpu(true);   // processor, not GPU: Safari's GPU budget per page is small
   try {
     $('eyes-preview').hidden = false;
     const files = {};

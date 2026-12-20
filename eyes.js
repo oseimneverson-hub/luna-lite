@@ -29,8 +29,9 @@ function startWorker() {
 
 export function isOn() { return !!stream; }
 
-// CPU mode keeps her eyes off the GPU when the big brain needs it (a bit slower per look).
-let cpuOnly = false;
+// Her eyes run on the processor by default: Safari gives one page only a few GB of GPU
+// memory, and her brain needs nearly all of it.
+let cpuOnly = true;
 export function preferCpu(on) { cpuOnly = !!on; }
 const device = () => (!cpuOnly && navigator.gpu ? 'webgpu' : 'wasm');
 

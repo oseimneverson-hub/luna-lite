@@ -26,8 +26,18 @@ async function load(device) {
     const dtype = f16
       ? { embed_tokens: 'fp16', decoder_model_merged: 'q4f16', vision_encoder: 'fp16' }
       : { embed_tokens: 'q4', decoder_model_merged: 'q4', vision_encoder: 'q4' };
-    model = await AutoModelForImageTextToText.from_pretrained(MODEL_ID, { device, dtype, progress_callback: progress });
+    try {
+      model = await AutoModelForImageTextToText.from_pretrained(MODEL_ID, { device, dtype, progress_callback: progress });
+    } catch (err) {
+      if (device !== 'webgpu') throw err;
+      // GPU full (Safari caps how much GPU memory one page gets): use the processor instead.
+      console.warn('Eyes: GPU load failed, falling back to the processor', err);
+      model = await AutoModelForImageTextToText.from_pretrained(MODEL_ID, {
+        device: 'wasm', dtype: { embed_tokens: 'q4', decoder_model_merged: 'q4', vision_encoder: 'q4' }, progress_callback: progress,
+      });
+    }
   })();
+  try { await loading; } catch (err) { loading = null; throw err; }
   return loading;
 }
 
