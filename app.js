@@ -505,7 +505,7 @@ $('clear-chat').addEventListener('click', () => { history = []; store.set('histo
 // Test her voice right from settings (the tap also unlocks sound on the iPad).
 $('test-voice').addEventListener('click', async () => {
   unlockAudio(); unlockSpeech();
-  if (($('voice-select').value || '').startsWith('kokoro:') && !voice.isReady()) setStatus('Loading her voice first\u2026');
+  setStatus(($('voice-select').value || '').startsWith('kokoro:') && !voice.isReady() ? 'Testing her voice (loading it first, up to a minute)\u2026' : 'Testing her voice\u2026');
   const t0 = performance.now();
   try {
     await speak('Testing, testing. Can you hear me, Emperor?');

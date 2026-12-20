@@ -1,10 +1,16 @@
 // Luna Lite's eyes: a small vision model (LFM2.5-VL-450M, the little sibling of the
 // LFM2.5-VL model PC Luna uses) that turns a camera snapshot into a short description.
 // Runs in its own background worker so the avatar never freezes while it looks.
-import { AutoProcessor, AutoModelForImageTextToText, RawImage, env } from './transformers.min.js';
+import { capWasmMemory } from './wasm-cap.js';
+capWasmMemory(1024);   // her eyes need a few hundred MB; 1 GB of room
+// Loaded on first use (not with top-level await) so no early message gets lost.
+let AutoProcessor, AutoModelForImageTextToText, RawImage, env;
+const engineReady = import('./transformers.min.js').then((m) => {
+  ({ AutoProcessor, AutoModelForImageTextToText, RawImage, env } = m);
+  env.allowLocalModels = false;   // always fetch from Hugging Face (cached on the iPad after the first time)
+});
 
 const MODEL_ID = 'onnx-community/LFM2.5-VL-450M-ONNX';
-env.allowLocalModels = false;   // always fetch from Hugging Face (cached on the iPad after the first time)
 
 let processor = null, model = null, loading = null;
 
@@ -12,6 +18,7 @@ async function load(device) {
   if (model) return;
   if (loading) return loading;
   loading = (async () => {
+    await engineReady;
     const progress = (p) => {
       if (p.status === 'progress' && p.total) postMessage({ type: 'progress', file: p.file, loaded: p.loaded, total: p.total });
     };

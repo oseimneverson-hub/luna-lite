@@ -1,6 +1,10 @@
 // Luna Lite's voice: Kokoro (a small, natural-sounding speech model) running on the iPad.
 // Runs in its own background worker so the avatar keeps moving while she "inhales".
-import { KokoroTTS } from './kokoro.web.js';
+import { capWasmMemory } from './wasm-cap.js';
+capWasmMemory(512);   // her voice model is ~90 MB; 512 MB of room is plenty
+// Loaded on first use (not with top-level await) so no early message gets lost.
+let KokoroTTS = null;
+const engineReady = import('./kokoro.web.js').then((m) => { KokoroTTS = m.KokoroTTS; });
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 let tts = null, loading = null;
@@ -9,6 +13,7 @@ async function load(device) {
   if (tts) return;
   if (loading) return loading;
   loading = (async () => {
+    await engineReady;
     const progress = (p) => {
       if (p.status === 'progress' && p.total) postMessage({ type: 'progress', file: p.file, loaded: p.loaded, total: p.total });
     };

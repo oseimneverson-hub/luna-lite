@@ -17,9 +17,18 @@ let onProgress = null;
 // Her voice runs on the processor (small 8-bit model, ~90 MB) so the GPU stays free for her brain.
 const device = () => 'wasm';
 
-function call(msg) {
+// Every request gives up after a while, so a stuck engine can't leave her silently waiting.
+function call(msg, timeoutMs = 60000) {
   const id = nextId++;
-  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ ...msg, id }); });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`her voice engine did not answer within ${Math.round(timeoutMs / 1000)} s`));
+      worker?.terminate(); worker = null; ready = false; loadingPromise = null;
+    }, timeoutMs);
+    pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    worker.postMessage({ ...msg, id });
+  });
 }
 function startWorker() {
   if (worker) return;
@@ -32,7 +41,10 @@ function startWorker() {
     pending.delete(d.id);
     if (d.type === 'error') p.reject(new Error(d.message)); else p.resolve(d);
   };
-  worker.onerror = (e) => { for (const p of pending.values()) p.reject(new Error('Voice crashed: ' + (e.message || 'unknown'))); pending.clear(); };
+  worker.onerror = (e) => {
+    for (const p of pending.values()) p.reject(new Error('Voice crashed: ' + (e.message || 'unknown')));
+    pending.clear(); worker?.terminate(); worker = null; ready = false; loadingPromise = null;
+  };
 }
 
 export function isReady() { return ready; }
@@ -43,7 +55,7 @@ export function load(progressCb) {
   if (ready) return Promise.resolve();
   if (!loadingPromise) {
     startWorker();
-    loadingPromise = call({ type: 'load', device: device() })
+    loadingPromise = call({ type: 'load', device: device() }, 180000)
       .then(() => { ready = true; })
       .catch((err) => { loadingPromise = null; throw err; });
   }
