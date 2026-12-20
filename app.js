@@ -241,7 +241,10 @@ let voices = [];
 function refreshVoices() {
   voices = (speechSynthesis.getVoices() || []).filter((v) => v.lang?.startsWith('en'));
   // Best quality first: Premium, then Enhanced, then the rest.
-  const rank = (v) => (/premium/i.test(v.name) ? 0 : /enhanced/i.test(v.name) ? 1 : 2);
+  // Best first: Premium, then Enhanced, then good female voices; Apple's novelty voices last.
+  const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandpa|grandma|rocko|shelley|flo|eddy|reed|sandy/i;
+  const NICE = /ava|samantha|zoe|allison|susan|nicky|serena|karen|moira|tessa|evan/i;
+  const rank = (v) => (NOVELTY.test(v.name) ? 9 : /premium/i.test(v.name) ? 0 : /enhanced/i.test(v.name) ? 1 : NICE.test(v.name) ? 2 : 3);
   voices.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const sel = $('voice-select');
   const saved = store.get('voice', 'kokoro:af_heart');
@@ -268,7 +271,7 @@ function loadNaturalVoice() {
     const all = Object.values(files);
     const loaded = all.reduce((a, f) => a + f.loaded, 0), total = all.reduce((a, f) => a + f.total, 0);
     setStatus(`Downloading her voice\u2026 ${Math.round(loaded / 1e6)} / ${Math.round(total / 1e6)} MB`);
-  }).then(() => setStatus('')).catch((err) => setStatus('Her natural voice failed to load: ' + brain.describeError(err) + '. Using the iPad voice for now.'));
+  }).then(() => setStatus('')).catch((err) => setStatus('Her natural voice failed to load: ' + brain.describeError(err) + '. Using the iPad voice for now.' + (brain.isAwake() ? ' Tip: reload the page and tap Wake Luna; her voice now loads before her brain.' : '')));
 }
 
 // Plays one clip through your lip-sync (or plainly, if her avatar isn't loaded).
@@ -319,7 +322,7 @@ function speakSystem(text) {
   if (!('speechSynthesis' in window)) return Promise.resolve();
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = voices.find((x) => x.voiceURI === $('voice-select').value) || voices[0];
+    const v = voices.find((x) => x.voiceURI === $('voice-select').value) || voices[0];   // voices[0] = best-ranked
     if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = 1.02; u.pitch = 1.15;
     u.onstart = () => { speaking = true; anim?.setState('talking'); };
@@ -403,13 +406,13 @@ async function wakeLuna() {
 $('wake').addEventListener('click', async () => {
   unlockAudio();
   $('progress-wrap').hidden = false;
-  await wakeLuna();
-  if (!brain.isAwake()) return;
-  // One thing at a time after the brain, so memory use climbs gently.
+  // Order matters on iPad: her voice and eyes use a WebAssembly engine that needs a big block of
+  // free address space, which isn't available once the brain has loaded. So they go first.
   if (store.get('voiceOn', true) && ($('voice-select').value || '').startsWith('kokoro:')) {
     markLoading('voice'); await loadNaturalVoice(); doneLoading();
   }
-  if (store.get('eyesOn', false)) { markLoading('eyes'); await setEyes(true); doneLoading(); }
+  if (store.get('eyesOn', false)) { markLoading('eyes'); await setEyes(true, true); doneLoading(); }
+  await wakeLuna();
 });
 
 async function send() {
@@ -450,11 +453,11 @@ async function glance() {
   if (!eyes.isOn()) return null;
   try { return await eyes.look(); } catch (err) { console.warn('Luna could not see', err); return null; }
 }
-async function setEyes(on) {
+async function setEyes(on, beforeBrain = false) {
   store.set('eyesOn', on);
   $('eyes-on').checked = on;
   if (!on) { eyes.turnOff(); $('eyes-preview').hidden = true; $('look').hidden = true; return; }
-  if (!brain.isAwake()) { setStatus('Her eyes will open after you wake her.'); setTimeout(() => setStatus(''), 3000); return; }
+  if (!brain.isAwake() && !beforeBrain) { setStatus('Her eyes will open when you tap Wake Luna.'); setTimeout(() => setStatus(''), 3000); return; }
   eyes.preferCpu(true);   // processor, not GPU: Safari's GPU budget per page is small
   try {
     $('eyes-preview').hidden = false;
@@ -472,7 +475,7 @@ async function setEyes(on) {
     $('eyes-preview').hidden = true;
     $('eyes-on').checked = false;
     store.set('eyesOn', false);
-    setStatus('Luna can\u2019t see: ' + brain.describeError(err) + (/denied|NotAllowed/i.test(String(err)) ? ' (allow the camera for this site in Settings > Apps > Safari > Camera)' : ''));
+    setStatus('Luna can\u2019t see: ' + brain.describeError(err) + (brain.isAwake() && !beforeBrain ? ' Tip: leave Let Luna see on, reload, and tap Wake Luna; her eyes then load before her brain.' : '') + (/denied|NotAllowed/i.test(String(err)) ? ' (allow the camera for this site in Settings > Apps > Safari > Camera)' : ''));
   }
 }
 $('eyes-on').addEventListener('change', async (e) => {
