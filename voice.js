@@ -14,8 +14,11 @@ export const VOICES = [
 let worker = null, nextId = 1, ready = false, loadingPromise = null;
 const pending = new Map();
 let onProgress = null;
-// Her voice runs on the processor (small 8-bit model, ~90 MB) so the GPU stays free for her brain.
-const device = () => 'wasm';
+let lastStage = '', onStage = null;
+export function setStageListener(fn) { onStage = fn; }
+export function getLastStage() { return lastStage; }
+// Her voice tries the GPU first (it loads before her brain, so there's room), then the processor.
+const device = () => (navigator.gpu ? 'webgpu' : 'wasm');
 
 // Every request gives up after a while, so a stuck engine can't leave her silently waiting.
 function call(msg, timeoutMs = 60000) {
@@ -36,6 +39,7 @@ function startWorker() {
   worker.onmessage = (e) => {
     const d = e.data;
     if (d.type === 'progress') { onProgress?.(d); return; }
+    if (d.type === 'stage') { lastStage = d.text; onStage?.(d.text); return; }
     const p = pending.get(d.id);
     if (!p) return;
     pending.delete(d.id);
@@ -93,10 +97,10 @@ function toWavUrl(samples, rate) {
 export async function speak(text, { voice = 'af_heart', speed = 1 } = {}, playClip) {
   await load(onProgress);
   const parts = sentences(text);
-  let next = call({ type: 'speak', text: parts[0], voice, speed, device: device() });
+  let next = call({ type: 'speak', text: parts[0], voice, speed, device: device() }, 180000);
   for (let i = 0; i < parts.length; i++) {
     const clip = await next;
-    if (i + 1 < parts.length) next = call({ type: 'speak', text: parts[i + 1], voice, speed, device: device() });
+    if (i + 1 < parts.length) next = call({ type: 'speak', text: parts[i + 1], voice, speed, device: device() }, 180000);
     const url = toWavUrl(clip.samples, clip.rate);
     try { await playClip(url); } finally { URL.revokeObjectURL(url); }
   }

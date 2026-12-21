@@ -249,7 +249,7 @@ function refreshVoices() {
   const sel = $('voice-select');
   const saved = store.get('voice', 'kokoro:af_heart');
   sel.innerHTML =
-    '<optgroup label="Luna voice (natural, ~90 MB once)">' +
+    '<optgroup label="Luna voice (natural, ~170 MB once)">' +
     voice.VOICES.map((v) => `<option value="kokoro:${v.id}">${v.label}</option>`).join('') +
     '</optgroup><optgroup label="iPad voices (robotic, no download)">' +
     voices.map((v) => `<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('') +
@@ -275,7 +275,7 @@ function loadNaturalVoice() {
 }
 
 // Plays one clip through your lip-sync (or plainly, if her avatar isn't loaded).
-let lastVoicePath = '';
+let lastVoicePath = '', lastVoiceError = '';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function playClip(url) {
   unlockAudio();
@@ -303,6 +303,7 @@ async function playClip(url) {
 let speaking = false, mouthPulse = 0;
 async function speak(text) {
   if (!store.get('voiceOn', true) || !text) return;
+  lastVoiceError = '';
   const choice = $('voice-select').value || '';
   if (choice.startsWith('kokoro:')) {
     try {
@@ -312,7 +313,8 @@ async function speak(text) {
     } catch (err) {
       console.warn('Natural voice failed; using the iPad voice', err);
       anim?.setState('idle');
-      setStatus('Her natural voice failed (' + brain.describeError(err) + '), so she used the iPad voice.');
+      lastVoiceError = brain.describeError(err);
+      setStatus('Her natural voice failed (' + lastVoiceError + '), so she used the iPad voice.');
     }
   }
   lastVoicePath = 'iPad voice';
@@ -507,10 +509,18 @@ $('test-voice').addEventListener('click', async () => {
   unlockAudio(); unlockSpeech();
   setStatus(($('voice-select').value || '').startsWith('kokoro:') && !voice.isReady() ? 'Testing her voice (loading it first, up to a minute)\u2026' : 'Testing her voice\u2026');
   const t0 = performance.now();
+  let stage = '';
+  voice.setStageListener((t) => { stage = t; });
+  const ticker = setInterval(() => {
+    const s = Math.round((performance.now() - t0) / 1000);
+    setStatus(`Testing her voice\u2026 ${s} s${stage ? ' \u2014 ' + stage : ''}`);
+  }, 1000);
   try {
     await speak('Testing, testing. Can you hear me, Emperor?');
-    setStatus(`Voice test done in ${((performance.now() - t0) / 1000).toFixed(1)} s using: ${lastVoicePath || 'nothing (speaking is switched off)'}. If you heard nothing, check the iPad volume.`);
-  } catch (err) { setStatus('Voice test failed: ' + brain.describeError(err)); }
+    clearInterval(ticker);
+    setStatus(`Voice test done in ${((performance.now() - t0) / 1000).toFixed(1)} s using: ${lastVoicePath || 'nothing (speaking is switched off)'}. Last step: ${voice.getLastStage() || 'none'}. ${lastVoiceError ? 'Natural voice error: ' + lastVoiceError + '.' : ''}`);
+  } catch (err) { clearInterval(ticker); setStatus('Voice test failed: ' + brain.describeError(err)); }
+  voice.setStageListener(null);
 });
 
 // ---------- Main loop ----------
